@@ -1,0 +1,1275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Postman → JMeter Converter</title>
+<style>
+/* ── Reset ─────────────────────────────── */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{font-family:'Inter',system-ui,sans-serif;background:#0d1117;color:#c9d1d9;font-size:13px}
+
+/* ── Scrollbar ─────────────────────────── */
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#30363d;border-radius:3px}
+
+/* ── Layout ────────────────────────────── */
+.app{display:grid;grid-template-rows:48px 1fr 20px;height:100vh}
+.topbar{background:#161b22;border-bottom:1px solid #21262d;display:flex;align-items:center;padding:0 1.2rem;gap:.75rem;flex-shrink:0;z-index:10}
+.body{display:grid;grid-template-columns:280px 1fr;overflow:hidden}
+.statusbar{background:#1f6feb;display:flex;align-items:center;padding:0 1rem;gap:1rem;font-size:11px;color:rgba(255,255,255,.85)}
+.sb-right{margin-left:auto;display:flex;gap:1rem}
+
+/* ── Topbar ────────────────────────────── */
+.logo{display:flex;align-items:center;gap:.5rem;font-weight:700;font-size:15px;color:#f0f6fc;letter-spacing:-.3px}
+.logo-icon{width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,#1f6feb,#3fb950);display:flex;align-items:center;justify-content:center;font-size:13px;color:#fff;font-weight:800}
+.topbar-sep{width:1px;height:18px;background:#21262d}
+.topbar-tag{font-size:11px;color:#8b949e}
+.api-row{display:flex;align-items:center;gap:.5rem;margin-left:auto}
+.api-label{font-size:11px;color:#8b949e;white-space:nowrap}
+.api-input{background:#21262d;border:1px solid #30363d;border-radius:6px;padding:4px 10px;color:#c9d1d9;font-size:12px;width:210px;outline:none;transition:border .15s}
+.api-input:focus{border-color:#1f6feb}
+.api-input::placeholder{color:#484f58}
+.btn-sm{padding:4px 11px;border-radius:6px;font-size:11px;font-weight:500;background:#21262d;border:1px solid #30363d;color:#8b949e;cursor:pointer;transition:all .15s;white-space:nowrap}
+.btn-sm:hover{border-color:#1f6feb;color:#79c0ff}
+
+/* ── Sidebar ───────────────────────────── */
+.sidebar{background:#161b22;border-right:1px solid #21262d;overflow-y:auto;display:flex;flex-direction:column;gap:0}
+.sb-block{padding:.9rem 1rem;border-bottom:1px solid #21262d}
+.sb-title{font-size:10px;font-weight:700;color:#484f58;text-transform:uppercase;letter-spacing:.1em;margin-bottom:.7rem}
+
+/* ── Drop zone ─────────────────────────── */
+.dropzone{border:1.5px dashed #30363d;border-radius:10px;padding:1.4rem 1rem;text-align:center;cursor:pointer;transition:all .2s;position:relative;background:#0d1117}
+.dropzone:hover,.dropzone.drag{border-color:#3fb950;background:rgba(63,185,80,.06)}
+.dropzone.loaded{border-color:#3fb950;background:rgba(63,185,80,.06)}
+.dropzone input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.dz-icon{font-size:24px;margin-bottom:.5rem;display:block}
+.dz-main{font-size:13px;font-weight:600;color:#f0f6fc;margin-bottom:.2rem}
+.dz-sub{font-size:11px;color:#484f58}
+
+/* ── Stats row ─────────────────────────── */
+.stats-row{display:grid;grid-template-columns:1fr 1fr;gap:.4rem;margin-top:.6rem}
+.stat-box{background:#0d1117;border:1px solid #21262d;border-radius:6px;padding:.5rem .7rem}
+.stat-val{font-size:18px;font-weight:700;color:#f0f6fc}
+.stat-lbl{font-size:10px;color:#484f58;text-transform:uppercase;letter-spacing:.04em}
+
+/* ── Form fields ───────────────────────── */
+.field-grid{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+.field-full{grid-column:1/-1}
+.field{display:flex;flex-direction:column;gap:.3rem}
+.field label{font-size:10px;font-weight:600;color:#484f58;text-transform:uppercase;letter-spacing:.06em}
+.field input,.field select{background:#0d1117;border:1px solid #21262d;border-radius:6px;padding:5px 8px;color:#c9d1d9;font-size:12px;outline:none;width:100%;transition:border .15s}
+.field input:focus,.field select:focus{border-color:#1f6feb}
+.field select option{background:#0d1117}
+
+/* ── Toggle rows ───────────────────────── */
+.tog-row{display:flex;align-items:center;justify-content:space-between;padding:.28rem 0}
+.tog-label{font-size:12px;color:#8b949e}
+.tog{position:relative;width:32px;height:17px;flex-shrink:0}
+.tog input{opacity:0;width:0;height:0;position:absolute}
+.tog-track{position:absolute;inset:0;background:#21262d;border:1px solid #30363d;border-radius:9px;cursor:pointer;transition:.2s}
+.tog-track::after{content:'';position:absolute;width:11px;height:11px;background:#484f58;border-radius:50%;top:2px;left:2px;transition:.2s}
+.tog input:checked~.tog-track{background:rgba(31,111,235,.25);border-color:rgba(31,111,235,.5)}
+.tog input:checked~.tog-track::after{transform:translateX(15px);background:#1f6feb}
+
+/* ── Convert button ────────────────────── */
+.cvt-btn{width:100%;padding:.7rem;background:linear-gradient(135deg,#1f6feb,#3fb950);border:none;border-radius:8px;color:#fff;font-weight:700;font-size:13px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:.5rem;transition:all .15s;font-family:inherit}
+.cvt-btn:hover:not(:disabled){opacity:.92;transform:translateY(-1px);box-shadow:0 4px 15px rgba(31,111,235,.3)}
+.cvt-btn:disabled{opacity:.35;cursor:not-allowed;transform:none;box-shadow:none}
+
+/* ── Progress bar ──────────────────────── */
+.prog-wrap{height:3px;background:#21262d;border-radius:2px;overflow:hidden;margin-bottom:.6rem;display:none}
+.prog-wrap.show{display:block}
+.prog-fill{height:100%;background:linear-gradient(90deg,#1f6feb,#3fb950);border-radius:2px;width:0%;transition:width .35s ease}
+
+/* ── Main area ─────────────────────────── */
+.main{overflow:hidden;display:flex;flex-direction:column;background:#0d1117}
+
+/* ── Welcome ───────────────────────────── */
+.welcome{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:3rem 2rem;text-align:center;gap:1.2rem}
+.welcome h1{font-size:22px;font-weight:700;color:#f0f6fc;background:linear-gradient(135deg,#79c0ff,#3fb950);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.welcome p{font-size:13px;color:#484f58;max-width:420px;line-height:1.7}
+.feat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:.65rem;width:100%;max-width:580px;text-align:left}
+.feat-card{background:#161b22;border:1px solid #21262d;border-radius:8px;padding:.85rem;transition:border .15s}
+.feat-card:hover{border-color:#30363d}
+.feat-icon{font-size:18px;margin-bottom:.4rem}
+.feat-title{font-size:12px;font-weight:600;color:#c9d1d9;margin-bottom:.2rem}
+.feat-desc{font-size:11px;color:#484f58;line-height:1.45}
+
+/* ── Results ───────────────────────────── */
+.results{flex:1;display:none;flex-direction:column;overflow:hidden}
+.results.show{display:flex}
+
+/* ── Tabs ──────────────────────────────── */
+.tabs{display:flex;background:#161b22;border-bottom:1px solid #21262d;padding:0 1rem;flex-shrink:0}
+.tab{padding:.55rem .85rem;font-size:12px;font-weight:500;color:#484f58;border:none;background:none;border-bottom:2px solid transparent;margin-bottom:-1px;cursor:pointer;transition:all .15s;display:flex;align-items:center;gap:.35rem;font-family:inherit}
+.tab:hover{color:#8b949e}
+.tab.active{color:#79c0ff;border-bottom-color:#1f6feb}
+.tab-count{background:#21262d;color:#484f58;font-size:10px;padding:1px 5px;border-radius:8px}
+.tab.active .tab-count{background:rgba(31,111,235,.2);color:#79c0ff}
+
+/* ── Tab panels ────────────────────────── */
+.panels{flex:1;overflow:hidden;position:relative}
+.panel{display:none;height:100%;flex-direction:column;overflow:hidden}
+.panel.active{display:flex}
+
+/* ── JMX code view ─────────────────────── */
+.code-toolbar{display:flex;align-items:center;gap:.5rem;padding:.5rem .85rem;background:#161b22;border-bottom:1px solid #21262d;flex-shrink:0}
+.code-fname{font-family:'JetBrains Mono','Fira Code',monospace;font-size:11px;color:#484f58;flex:1}
+.xml-badge{font-size:10px;font-weight:600;padding:2px 8px;border-radius:4px}
+.xml-ok{background:rgba(63,185,80,.1);color:#3fb950;border:1px solid rgba(63,185,80,.2)}
+.xml-err{background:rgba(248,81,73,.1);color:#f85149;border:1px solid rgba(248,81,73,.2)}
+.code-area{display:flex;flex:1;overflow:hidden;background:#010409}
+.line-nums{padding:1rem .65rem 1rem 1rem;font-family:'JetBrains Mono','Fira Code',monospace;font-size:12px;line-height:1.75;color:#30363d;text-align:right;user-select:none;border-right:1px solid #21262d;min-width:44px;flex-shrink:0;overflow:hidden}
+.code-content{flex:1;padding:1rem;font-family:'JetBrains Mono','Fira Code',monospace;font-size:12px;line-height:1.75;overflow:auto;white-space:pre;color:#8b949e}
+.code-content .xt{color:#7ee787}.code-content .xa{color:#79c0ff}.code-content .xv{color:#a5d6ff}.code-content .xm{color:#3d444d;font-style:italic}
+
+/* ── Endpoint list ─────────────────────── */
+.ep-wrap{padding:1rem;height:100%;overflow-y:auto;display:flex;flex-direction:column;gap:.75rem}
+.ep-search{background:#161b22;border:1px solid #21262d;border-radius:6px;padding:.45rem .85rem;color:#c9d1d9;font-size:12px;outline:none;width:100%;transition:border .15s}
+.ep-search:focus{border-color:#1f6feb}
+.ep-list{display:flex;flex-direction:column;gap:.3rem}
+.ep-row{display:grid;grid-template-columns:58px 1fr auto;align-items:center;gap:.65rem;padding:.5rem .85rem;background:#161b22;border:1px solid #21262d;border-radius:6px;transition:border .1s}
+.ep-row:hover{border-color:#30363d}
+.method{font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;text-align:center;font-family:monospace}
+.m-GET{background:rgba(63,185,80,.12);color:#3fb950}
+.m-POST{background:rgba(121,192,255,.12);color:#79c0ff}
+.m-PUT{background:rgba(210,153,34,.12);color:#d2a21a}
+.m-DELETE{background:rgba(248,81,73,.12);color:#f85149}
+.m-PATCH{background:rgba(63,185,80,.08);color:#56d364}
+.m-HEAD{background:rgba(139,148,158,.12);color:#8b949e}
+.ep-url{font-family:monospace;font-size:11px;color:#8b949e;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ep-folder{font-size:10px;color:#484f58;text-align:right}
+
+/* ── Summary ───────────────────────────── */
+.sum-wrap{padding:1rem;height:100%;overflow-y:auto;display:flex;flex-direction:column;gap:.85rem}
+.sum-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:.6rem}
+.sum-stat{background:#161b22;border:1px solid #21262d;border-radius:8px;padding:.8rem 1rem}
+.sum-stat-val{font-size:22px;font-weight:700;color:#f0f6fc}
+.sum-stat-lbl{font-size:10px;color:#484f58;text-transform:uppercase;letter-spacing:.05em}
+.sum-card{background:#161b22;border:1px solid #21262d;border-radius:8px;overflow:hidden}
+.sum-card-head{padding:.5rem 1rem;background:#21262d;font-size:11px;font-weight:600;color:#8b949e;border-bottom:1px solid #21262d}
+.sum-card-body{padding:.75rem 1rem;display:flex;flex-direction:column;gap:.35rem}
+.sum-row{display:flex;justify-content:space-between;font-size:12px}
+.sum-key{color:#484f58}.sum-val{color:#c9d1d9;font-family:monospace;font-size:11px}
+
+/* ── Validation ────────────────────────── */
+.val-wrap{padding:1rem;height:100%;overflow-y:auto;display:flex;flex-direction:column;gap:.45rem}
+.val-score{display:flex;align-items:center;gap:1rem;padding:.85rem 1rem;background:#161b22;border:1px solid #21262d;border-radius:8px;margin-bottom:.25rem}
+.val-pct{font-size:28px;font-weight:800}
+.val-pct.pass{color:#3fb950}.val-pct.warn{color:#d2a21a}
+.val-row{display:flex;align-items:flex-start;gap:.65rem;padding:.5rem .75rem;background:#161b22;border-radius:6px;border:1px solid #21262d;font-size:12px}
+.val-row.pass{border-left:2px solid #3fb950}.val-row.fail{border-left:2px solid #f85149}
+.val-hint{font-size:11px;color:#484f58;margin-top:.15rem}
+.xml-errors{background:rgba(248,81,73,.06);border:1px solid rgba(248,81,73,.2);border-radius:8px;padding:.75rem 1rem;margin-bottom:.25rem}
+.xml-err-title{font-size:11px;font-weight:700;color:#f85149;margin-bottom:.4rem}
+.xml-err-line{font-family:monospace;font-size:11px;color:#c9d1d9;padding:1px 0}
+
+/* ── AI Notes ──────────────────────────── */
+.notes-wrap{padding:1rem;height:100%;overflow-y:auto}
+.notes-box{background:#161b22;border:1px solid #21262d;border-radius:8px;padding:1rem 1.15rem;font-size:12px;color:#8b949e;line-height:1.85;white-space:pre-wrap;min-height:200px}
+.notes-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;height:80%;gap:.75rem;text-align:center;color:#484f58}
+.notes-empty-icon{font-size:32px}
+
+/* ── Action bar ────────────────────────── */
+.action-bar{display:flex;align-items:center;gap:.5rem;padding:.65rem 1rem;background:#161b22;border-top:1px solid #21262d;flex-shrink:0}
+.btn-dl{padding:.5rem 1rem;background:linear-gradient(135deg,#1f6feb,#3fb950);border:none;border-radius:6px;color:#fff;font-weight:700;font-size:12px;cursor:pointer;display:flex;align-items:center;gap:.4rem;transition:all .15s;font-family:inherit}
+.btn-dl:hover{opacity:.9}
+.btn-out{padding:.5rem .85rem;background:#21262d;border:1px solid #30363d;border-radius:6px;color:#8b949e;font-size:12px;font-weight:500;cursor:pointer;display:flex;align-items:center;gap:.4rem;transition:all .15s;font-family:inherit}
+.btn-out:hover{border-color:#1f6feb;color:#79c0ff}
+.spacer{flex:1}
+
+/* ── Toast ─────────────────────────────── */
+.toasts{position:fixed;bottom:1.5rem;right:1.25rem;z-index:999;display:flex;flex-direction:column;gap:.4rem;pointer-events:none}
+.toast{background:#161b22;border:1px solid #21262d;border-radius:6px;padding:.6rem .9rem;font-size:12px;display:flex;align-items:center;gap:.5rem;min-width:200px;transform:translateX(110%);opacity:0;transition:all .22s cubic-bezier(.34,1.56,.64,1)}
+.toast.show{transform:none;opacity:1}
+.toast.ok{border-left:3px solid #3fb950}
+.toast.err{border-left:3px solid #f85149}
+.toast.info{border-left:3px solid #1f6feb}
+
+/* ── Animations ────────────────────────── */
+@keyframes spin{to{transform:rotate(360deg)}}
+.spin{animation:spin .7s linear infinite;display:inline-block}
+@keyframes fadeUp{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+.fade-up{animation:fadeUp .2s ease forwards}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- TOPBAR -->
+  <header class="topbar">
+    <div class="logo">
+      <div class="logo-icon">P→J</div>
+      FlowForge
+    </div>
+    <div class="topbar-sep"></div>
+    <span class="topbar-tag">Postman → JMeter Converter</span>
+    <div class="api-row">
+      <span class="api-label">Anthropic API Key <span style="color:#484f58">(optional — for AI notes)</span></span>
+      <input type="password" class="api-input" id="apiKey" placeholder="sk-ant-api03-…" autocomplete="off"/>
+      <button class="btn-sm" id="saveKeyBtn">Save</button>
+    </div>
+  </header>
+
+  <!-- BODY -->
+  <div class="body">
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+
+      <!-- Upload -->
+      <div class="sb-block">
+        <div class="sb-title">1 · Upload Collection</div>
+        <div class="dropzone" id="dropzone">
+          <input type="file" accept=".json" id="fileInput" aria-label="Upload Postman collection JSON"/>
+          <span class="dz-icon" id="dzIcon">📂</span>
+          <div class="dz-main" id="dzMain">Drop Postman JSON here</div>
+          <div class="dz-sub">Supports v2.0 and v2.1</div>
+        </div>
+        <div class="stats-row" id="statsRow" style="display:none">
+          <div class="stat-box"><div class="stat-val" id="stReqs">0</div><div class="stat-lbl">Requests</div></div>
+          <div class="stat-box"><div class="stat-val" id="stFolders">0</div><div class="stat-lbl">Folders</div></div>
+          <div class="stat-box"><div class="stat-val" id="stMethods">0</div><div class="stat-lbl">Methods</div></div>
+          <div class="stat-box"><div class="stat-val" id="stAuth">0</div><div class="stat-lbl">Auth</div></div>
+        </div>
+      </div>
+
+      <!-- Load Parameters -->
+      <div class="sb-block">
+        <div class="sb-title">2 · Load Parameters</div>
+        <div class="field-grid">
+          <div class="field"><label>Virtual Users</label><input type="number" id="pUsers" value="10" min="1"/></div>
+          <div class="field"><label>Ramp-up (sec)</label><input type="number" id="pRamp" value="30" min="0"/></div>
+          <div class="field"><label>Loop Count</label><input type="number" id="pLoops" value="1" min="1"/></div>
+          <div class="field"><label>Duration (sec)</label><input type="number" id="pDuration" value="60" min="1"/></div>
+          <div class="field"><label>Think Time (ms)</label><input type="number" id="pThink" value="500" min="0"/></div>
+          <div class="field"><label>Timeout (ms)</label><input type="number" id="pTimeout" value="5000" min="0"/></div>
+          <div class="field field-full"><label>Base URL Override</label><input type="text" id="pBase" placeholder="https://api.example.com"/></div>
+          <div class="field field-full">
+            <label>Auth Mode</label>
+            <select id="pAuth">
+              <option value="auto">Auto-detect from collection</option>
+              <option value="bearer">Bearer Token</option>
+              <option value="apikey">API Key (Header)</option>
+              <option value="oauth2">OAuth 2.0</option>
+              <option value="basic">Basic Auth</option>
+              <option value="none">None</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Options -->
+      <div class="sb-block">
+        <div class="sb-title">3 · JMX Options</div>
+        <div class="tog-row"><span class="tog-label">Response Assertions (2xx)</span><label class="tog"><input type="checkbox" id="oAssert" checked/><span class="tog-track"></span></label></div>
+        <div class="tog-row"><span class="tog-label">Think Time Timer</span><label class="tog"><input type="checkbox" id="oThink" checked/><span class="tog-track"></span></label></div>
+        <div class="tog-row"><span class="tog-label">Cookie Manager</span><label class="tog"><input type="checkbox" id="oCookies" checked/><span class="tog-track"></span></label></div>
+        <div class="tog-row"><span class="tog-label">Cache Manager</span><label class="tog"><input type="checkbox" id="oCache" checked/><span class="tog-track"></span></label></div>
+        <div class="tog-row"><span class="tog-label">Result Collector</span><label class="tog"><input type="checkbox" id="oResults" checked/><span class="tog-track"></span></label></div>
+        <div class="tog-row"><span class="tog-label">CSV DataSet Config</span><label class="tog"><input type="checkbox" id="oCSV" checked/><span class="tog-track"></span></label></div>
+        <div class="tog-row"><span class="tog-label">User Defined Variables</span><label class="tog"><input type="checkbox" id="oVars" checked/><span class="tog-track"></span></label></div>
+        <div class="tog-row"><span class="tog-label">Duration Scheduler</span><label class="tog"><input type="checkbox" id="oSched" checked/><span class="tog-track"></span></label></div>
+        <div class="tog-row"><span class="tog-label">Regex Extractor</span><label class="tog"><input type="checkbox" id="oRegex"/><span class="tog-track"></span></label></div>
+        <div class="tog-row"><span class="tog-label">AI Optimization Notes</span><label class="tog"><input type="checkbox" id="oAI" checked/><span class="tog-track"></span></label></div>
+      </div>
+
+      <!-- Convert -->
+      <div class="sb-block" style="border-bottom:none">
+        <div class="prog-wrap" id="progWrap"><div class="prog-fill" id="progFill"></div></div>
+        <button class="cvt-btn" id="cvtBtn" disabled>
+          <span id="cvtIcon">⚡</span>
+          <span id="cvtTxt">Convert to JMX</span>
+        </button>
+      </div>
+
+    </aside>
+
+    <!-- MAIN -->
+    <main class="main">
+
+      <!-- Welcome screen -->
+      <div class="welcome" id="welcome">
+        <h1>Postman → JMeter Converter</h1>
+        <p>Upload a Postman collection, configure your load test parameters, and download a production-ready JMX file that opens in Apache JMeter without errors.</p>
+        <div class="feat-grid">
+          <div class="feat-card"><div class="feat-icon">⚡</div><div class="feat-title">Full Conversion</div><div class="feat-desc">All HTTP methods, headers, auth, query params, request bodies</div></div>
+          <div class="feat-card"><div class="feat-icon">🔒</div><div class="feat-title">Auth Support</div><div class="feat-desc">Bearer, OAuth2, API Key, Basic Auth — auto-detected</div></div>
+          <div class="feat-card"><div class="feat-icon">✅</div><div class="feat-title">XML Validation</div><div class="feat-desc">Deep tag-balance check before download — no more JMeter errors</div></div>
+          <div class="feat-card"><div class="feat-icon">📊</div><div class="feat-title">Load Config</div><div class="feat-desc">Users, ramp-up, loops, duration, think time all configurable</div></div>
+          <div class="feat-card"><div class="feat-icon">🤖</div><div class="feat-title">AI Notes</div><div class="feat-desc">Claude-powered tips for running the test (API key optional)</div></div>
+          <div class="feat-card"><div class="feat-icon">🌐</div><div class="feat-title">Works Everywhere</div><div class="feat-desc">Single file — host on Netlify, GitHub Pages, or open locally</div></div>
+        </div>
+      </div>
+
+      <!-- Results -->
+      <div class="results fade-up" id="results">
+        <div class="tabs" id="tabsBar">
+          <button class="tab active" data-tab="jmx">📄 JMX Script</button>
+          <button class="tab" data-tab="endpoints">🔗 Endpoints <span class="tab-count" id="epCount">0</span></button>
+          <button class="tab" data-tab="summary">📊 Summary</button>
+          <button class="tab" data-tab="validation">✅ Validation</button>
+          <button class="tab" data-tab="notes">🤖 AI Notes</button>
+        </div>
+        <div class="panels">
+
+          <!-- JMX -->
+          <div class="panel active" id="panel-jmx">
+            <div class="code-toolbar">
+              <span class="code-fname" id="codeFname">output.jmx</span>
+              <span class="xml-badge" id="xmlBadge"></span>
+              <button class="btn-sm" id="wrapBtn">Wrap</button>
+            </div>
+            <div class="code-area" id="codeArea">
+              <div class="line-nums" id="lineNums"></div>
+              <div class="code-content" id="codeContent"></div>
+            </div>
+          </div>
+
+          <!-- Endpoints -->
+          <div class="panel" id="panel-endpoints">
+            <div class="ep-wrap">
+              <input class="ep-search" id="epSearch" placeholder="Filter by URL, method, name, folder…"/>
+              <div class="ep-list" id="epList"></div>
+            </div>
+          </div>
+
+          <!-- Summary -->
+          <div class="panel" id="panel-summary">
+            <div class="sum-wrap" id="sumWrap"></div>
+          </div>
+
+          <!-- Validation -->
+          <div class="panel" id="panel-validation">
+            <div class="val-wrap" id="valWrap"></div>
+          </div>
+
+          <!-- AI Notes -->
+          <div class="panel" id="panel-notes">
+            <div class="notes-wrap">
+              <div class="notes-box" id="notesBox">
+                <div class="notes-empty">
+                  <div class="notes-empty-icon">🤖</div>
+                  <div>AI notes will appear here after conversion.<br/>Add an Anthropic API key at the top to enable.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Action bar -->
+        <div class="action-bar">
+          <button class="btn-dl" id="dlBtn">⬇ Download .jmx</button>
+          <button class="btn-out" id="cpBtn">📋 Copy XML</button>
+          <button class="btn-out" id="guideBtn">📖 JMeter Guide</button>
+          <div class="spacer"></div>
+          <button class="btn-out" id="resetBtn">↺ New</button>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <!-- STATUS BAR -->
+  <div class="statusbar">
+    <span id="sbLeft">Ready</span>
+    <div class="sb-right">
+      <span id="sbRight">FlowForge v1.0 · Free · No install required</span>
+    </div>
+  </div>
+
+</div>
+<div class="toasts" id="toastStack"></div>
+
+<!-- ═══════════════════════════════════════════════════
+     ENGINE
+═══════════════════════════════════════════════════ -->
+<script>
+'use strict';
+
+// ── State ──────────────────────────────────────────────────────────────────────
+const S = {
+  collection: null,
+  endpoints:  [],
+  folders:    0,
+  jmx:        '',
+  fname:      'output.jmx',
+  xmlErrors:  [],
+};
+
+// ── Boot ───────────────────────────────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', () => {
+  const saved = localStorage.getItem('ff_apikey');
+  if (saved) document.getElementById('apiKey').value = saved;
+
+  document.getElementById('saveKeyBtn').addEventListener('click', () => {
+    localStorage.setItem('ff_apikey', document.getElementById('apiKey').value.trim());
+    toast('API key saved', 'ok');
+  });
+
+  // File input
+  const fi = document.getElementById('fileInput');
+  const dz = document.getElementById('dropzone');
+  fi.addEventListener('change', e => { if (e.target.files[0]) loadFile(e.target.files[0]); });
+  dz.addEventListener('dragover',  e => { e.preventDefault(); dz.classList.add('drag'); });
+  dz.addEventListener('dragleave', ()  => dz.classList.remove('drag'));
+  dz.addEventListener('drop', e => {
+    e.preventDefault(); dz.classList.remove('drag');
+    const f = e.dataTransfer.files[0];
+    if (!f) return;
+    if (!f.name.endsWith('.json')) { toast('Please upload a .json file', 'err'); return; }
+    loadFile(f);
+  });
+
+  // Convert
+  document.getElementById('cvtBtn').addEventListener('click', runConvert);
+
+  // Tabs
+  document.querySelectorAll('.tab').forEach(t =>
+    t.addEventListener('click', () => switchTab(t.dataset.tab)));
+
+  // Actions
+  document.getElementById('dlBtn').addEventListener('click',    doDownload);
+  document.getElementById('cpBtn').addEventListener('click',    doCopy);
+  document.getElementById('guideBtn').addEventListener('click', doGuide);
+  document.getElementById('resetBtn').addEventListener('click', doReset);
+  document.getElementById('wrapBtn').addEventListener('click',  toggleWrap);
+  document.getElementById('epSearch').addEventListener('input', e => renderEndpoints(e.target.value));
+
+  // Sync scroll: line numbers follow code area
+  document.getElementById('codeArea').addEventListener('scroll', function () {
+    document.getElementById('lineNums').scrollTop = this.scrollTop;
+  });
+});
+
+// ── File Loading ───────────────────────────────────────────────────────────────
+function loadFile(file) {
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const data = JSON.parse(ev.target.result);
+      S.collection = data;
+      const { endpoints, folders } = extractEndpoints(data);
+      S.endpoints = endpoints;
+      S.folders   = folders;
+      S.fname     = safeName(data.info?.name || 'collection') + '.jmx';
+      document.getElementById('codeFname').textContent = S.fname;
+
+      // Update dropzone
+      const dz = document.getElementById('dropzone');
+      dz.classList.add('loaded');
+      document.getElementById('dzIcon').textContent  = '✅';
+      document.getElementById('dzMain').textContent  = file.name;
+
+      // Stats
+      document.getElementById('statsRow').style.display = 'grid';
+      document.getElementById('stReqs').textContent    = endpoints.length;
+      document.getElementById('stFolders').textContent = folders;
+      document.getElementById('stMethods').textContent = new Set(endpoints.map(e => e.method)).size;
+      document.getElementById('stAuth').textContent    = endpoints.filter(e => e.auth?.type && e.auth.type !== 'noauth').length;
+
+      document.getElementById('cvtBtn').disabled = false;
+      document.getElementById('sbLeft').textContent = `Loaded: ${endpoints.length} requests`;
+      toast(`Loaded — ${endpoints.length} requests found`, 'ok');
+    } catch (err) {
+      toast('Invalid JSON — export as Collection v2.1', 'err');
+    }
+  };
+  reader.readAsText(file);
+}
+
+// ── Extract Endpoints ──────────────────────────────────────────────────────────
+function extractEndpoints(col) {
+  const endpoints = [];
+  let folders = 0;
+  function walk(items, folder) {
+    if (!Array.isArray(items)) return;
+    for (const item of items) {
+      if (item.item) { folders++; walk(item.item, item.name); continue; }
+      if (!item.request) continue;
+      const req    = item.request;
+      const method = (typeof req.method === 'string' ? req.method : 'GET').toUpperCase().trim();
+      let rawUrl = '', host = '', path = '', port = '', protocol = 'https', queryParams = [];
+      if (typeof req.url === 'string') {
+        rawUrl = req.url;
+        try {
+          const cl = rawUrl.replace(/\{\{[^}]+\}\}/g, 'X');
+          const u  = new URL(cl.startsWith('http') ? cl : 'https://' + cl);
+          host = u.hostname; path = u.pathname; port = u.port || ''; protocol = u.protocol.replace(':', '');
+          queryParams = u.search ? u.search.slice(1).split('&').map(p => ({ key: p.split('=')[0], value: p.split('=').slice(1).join('=') })) : [];
+        } catch {}
+      } else if (req.url) {
+        rawUrl      = req.url.raw || '';
+        host        = (req.url.host  || []).join('.');
+        path        = '/' + (req.url.path || []).filter(p => p !== '').join('/');
+        port        = req.url.port     || '';
+        protocol    = req.url.protocol || 'https';
+        queryParams = (req.url.query  || []).filter(q => !q.disabled);
+      }
+      endpoints.push({
+        name: xmlEsc(item.name || rawUrl || path || 'Request'),
+        method, rawUrl, host, path, port, protocol, queryParams,
+        headers: req.header || [],
+        auth:    req.auth,
+        body:    req.body,
+        folder:  folder || '',
+      });
+    }
+  }
+  walk(col.item || col.requests || [], '');
+  return { endpoints, folders };
+}
+
+// ── JMX Generator ─────────────────────────────────────────────────────────────
+// Perfect hashTree nesting:
+//
+//  <jmeterTestPlan>
+//    <hashTree>                   ← L1
+//      <TestPlan/>
+//      <hashTree>                 ← L2  (TestPlan children)
+//        <ThreadGroup/>
+//        <hashTree>               ← L3  (ThreadGroup children)
+//          <ConfigElement/>
+//          <hashTree/>
+//          <HTTPSamplerProxy/>
+//          <hashTree>             ← L4  (Sampler children)
+//            <HeaderManager/>
+//            <hashTree/>
+//            <ResponseAssertion/>
+//            <hashTree/>
+//          </hashTree>
+//          <ResultCollector/>
+//          <hashTree/>
+//        </hashTree>              ← close L3
+//      </hashTree>                ← close L2
+//    </hashTree>                  ← close L1
+//  </jmeterTestPlan>
+
+function generateJMX() {
+  const users   = +v('pUsers')    || 10;
+  const ramp    = +v('pRamp')     || 30;
+  const loops   = +v('pLoops')    || 1;
+  const dur     = +v('pDuration') || 60;
+  const think   = +v('pThink')    || 500;
+  const timeout = +v('pTimeout')  || 5000;
+  const base    = v('pBase').trim();
+  const auth    = v('pAuth');
+  const oAssert  = chk('oAssert');
+  const oThink   = chk('oThink');
+  const oCookies = chk('oCookies');
+  const oCache   = chk('oCache');
+  const oResults = chk('oResults');
+  const oCSV     = chk('oCSV');
+  const oVars    = chk('oVars');
+  const oSched   = chk('oSched');
+  const oRegex   = chk('oRegex');
+
+  const colName = xmlEsc(S.collection?.info?.name || 'Postman Collection');
+
+  // Parse base URL host/port
+  let gHost = '', gPort = '', gProto = 'https';
+  if (base) {
+    try {
+      const u = new URL(base.startsWith('http') ? base : 'https://' + base);
+      gHost = u.hostname; gPort = u.port || ''; gProto = u.protocol.replace(':', '');
+    } catch {}
+  } else if (S.endpoints.length) {
+    gHost = S.endpoints[0].host; gPort = S.endpoints[0].port; gProto = S.endpoints[0].protocol;
+  }
+
+  // Collect all {{vars}}
+  const pvars = new Set();
+  S.endpoints.forEach(ep => {
+    [ep.rawUrl, JSON.stringify(ep.headers || []), JSON.stringify(ep.body || {})].forEach(s => {
+      if (s) (s.match(/\{\{([^}]+)\}\}/g) || []).forEach(m => pvars.add(m.replace(/\{\{|\}\}/g, '')));
+    });
+  });
+
+  const L = [];
+  const x = (n, s) => L.push('  '.repeat(n) + s);
+
+  // ── XML header ──
+  x(0, '<?xml version="1.0" encoding="UTF-8"?>');
+  x(0, `<jmeterTestPlan version="1.2" properties="5.0" jmeter="5.6">`);
+  x(0, `<hashTree>`);                                           // L1 open
+
+  // ── TestPlan ──
+  x(1, `<!-- FlowForge Converter | ${colName} | ${new Date().toISOString()} -->`);
+  x(1, `<!-- Requests: ${S.endpoints.length} | Users: ${users} | Ramp: ${ramp}s | Duration: ${dur}s -->`);
+  x(1, `<TestPlan guiclass="TestPlanGui" testclass="TestPlan" testname="${colName}" enabled="true">`);
+  x(2,   `<stringProp name="TestPlan.comments">Converted from Postman by FlowForge</stringProp>`);
+  x(2,   `<boolProp name="TestPlan.functional_mode">false</boolProp>`);
+  x(2,   `<boolProp name="TestPlan.tearDown_on_shutdown">true</boolProp>`);
+  x(2,   `<boolProp name="TestPlan.serialize_threadgroups">false</boolProp>`);
+  x(2,   `<elementProp name="TestPlan.user_defined_variables" elementType="Arguments" guiclass="ArgumentsPanel" testclass="Arguments" testname="User Defined Variables" enabled="true">`);
+  x(3,     `<collectionProp name="Arguments.arguments">`);
+  if (oVars) {
+    addVar(x, 4, 'base_url', `${gProto}://${gHost}${gPort ? ':' + gPort : ''}`);
+    pvars.forEach(pv => addVar(x, 4, pv, 'CHANGE_ME'));
+  }
+  x(3,     `</collectionProp>`);
+  x(2,   `</elementProp>`);
+  x(1, `</TestPlan>`);
+
+  x(1, `<hashTree>`);                                           // L2 open
+
+  // ── ThreadGroup ──
+  x(2, `<ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="Load Test - ${colName}" enabled="true">`);
+  x(3,   `<stringProp name="ThreadGroup.on_sample_error">continue</stringProp>`);
+  x(3,   `<elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController" testname="Loop Controller" enabled="true">`);
+  x(4,     `<boolProp name="LoopController.continue_forever">${oSched}</boolProp>`);
+  x(4,     `<stringProp name="LoopController.loops">${oSched ? -1 : loops}</stringProp>`);
+  x(3,   `</elementProp>`);
+  x(3,   `<stringProp name="ThreadGroup.num_threads">${users}</stringProp>`);
+  x(3,   `<stringProp name="ThreadGroup.ramp_time">${ramp}</stringProp>`);
+  x(3,   `<longProp name="ThreadGroup.start_time">1704067200000</longProp>`);
+  x(3,   `<longProp name="ThreadGroup.end_time">1704067200000</longProp>`);
+  x(3,   `<boolProp name="ThreadGroup.scheduler">${oSched}</boolProp>`);
+  if (oSched) {
+    x(3, `<stringProp name="ThreadGroup.duration">${dur}</stringProp>`);
+    x(3, `<stringProp name="ThreadGroup.delay">0</stringProp>`);
+  }
+  x(2, `</ThreadGroup>`);
+
+  x(2, `<hashTree>`);                                           // L3 open
+
+  // ── Config elements (siblings of samplers inside L3) ──
+  if (oCookies) {
+    x(3, `<CookieManager guiclass="CookiePanel" testclass="CookieManager" testname="HTTP Cookie Manager" enabled="true">`);
+    x(4,   `<collectionProp name="CookieManager.cookies"/>`);
+    x(4,   `<boolProp name="CookieManager.clearEachIteration">true</boolProp>`);
+    x(4,   `<boolProp name="CookieManager.controlledByThreadGroup">false</boolProp>`);
+    x(3, `</CookieManager>`);
+    x(3, `<hashTree/>`);
+  }
+  if (oCache) {
+    x(3, `<CacheManager guiclass="CacheManagerGui" testclass="CacheManager" testname="HTTP Cache Manager" enabled="true">`);
+    x(4,   `<boolProp name="clearEachIteration">true</boolProp>`);
+    x(4,   `<boolProp name="useExpires">true</boolProp>`);
+    x(3, `</CacheManager>`);
+    x(3, `<hashTree/>`);
+  }
+  if (oCSV) {
+    x(3, `<!-- CSV DataSet — disabled by default; set filename + variableNames before use -->`);
+    x(3, `<CSVDataSet guiclass="TestBeanGUI" testclass="CSVDataSet" testname="CSV Data Set Config" enabled="false">`);
+    x(4,   `<stringProp name="filename">test_data.csv</stringProp>`);
+    x(4,   `<stringProp name="fileEncoding">UTF-8</stringProp>`);
+    x(4,   `<stringProp name="variableNames">var1,var2,var3</stringProp>`);
+    x(4,   `<boolProp name="ignoreFirstLine">true</boolProp>`);
+    x(4,   `<stringProp name="delimiter">,</stringProp>`);
+    x(4,   `<boolProp name="quotedData">false</boolProp>`);
+    x(4,   `<boolProp name="recycle">true</boolProp>`);
+    x(4,   `<boolProp name="stopThread">false</boolProp>`);
+    x(4,   `<stringProp name="shareMode">shareMode.all</stringProp>`);
+    x(3, `</CSVDataSet>`);
+    x(3, `<hashTree/>`);
+  }
+  if (oThink) {
+    x(3, `<ConstantTimer guiclass="ConstantTimerGui" testclass="ConstantTimer" testname="Think Time (${think}ms)" enabled="true">`);
+    x(4,   `<stringProp name="ConstantTimer.delay">${think}</stringProp>`);
+    x(3, `</ConstantTimer>`);
+    x(3, `<hashTree/>`);
+  }
+
+  // ── HTTP Samplers ──
+  let prevFolder = '';
+  S.endpoints.forEach((ep, idx) => {
+    if (ep.folder && ep.folder !== prevFolder) {
+      x(3, `<!-- ══ Folder: ${xmlEsc(ep.folder)} ══ -->`);
+      prevFolder = ep.folder;
+    }
+
+    const epHost  = base ? gHost  : (ep.host     || gHost);
+    const epPort  = base ? gPort  : (ep.port     || '');
+    const epProto = base ? gProto : (ep.protocol || 'https');
+    const epPath  = pmvConvert(ep.path || '/');
+    const hasBody = !!ep.body && ['POST', 'PUT', 'PATCH'].includes(ep.method);
+    const isRaw   = hasBody && ep.body.mode !== 'formdata' && ep.body.mode !== 'urlencoded';
+
+    x(3, `<!-- [${idx + 1}/${S.endpoints.length}] ${ep.name} -->`);
+    x(3, `<HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="${ep.name}" enabled="true">`);
+    x(4,   `<elementProp name="HTTPsampler.Arguments" elementType="Arguments" guiclass="HTTPArgumentsPanel" testclass="Arguments" testname="User Defined Variables" enabled="true">`);
+    x(5,     `<collectionProp name="Arguments.arguments">`);
+
+    // Body
+    if (isRaw) {
+      const rb = pmvConvert(xmlEsc(ep.body.raw || (ep.body.graphql ? JSON.stringify(ep.body.graphql) : '')));
+      x(6, `<elementProp name="" elementType="HTTPArgument">`);
+      x(7,   `<boolProp name="HTTPArgument.always_encode">false</boolProp>`);
+      x(7,   `<stringProp name="Argument.value">${rb}</stringProp>`);
+      x(7,   `<stringProp name="Argument.metadata">=</stringProp>`);
+      x(7,   `<boolProp name="HTTPArgument.use_equals">true</boolProp>`);
+      x(7,   `<stringProp name="Argument.name"></stringProp>`);
+      x(6, `</elementProp>`);
+    } else if (hasBody) {
+      (ep.body.formdata || ep.body.urlencoded || []).filter(f => !f.disabled).forEach(f => {
+        x(6, `<elementProp name="${xmlEsc(pmvConvert(f.key || ''))}" elementType="HTTPArgument">`);
+        x(7,   `<boolProp name="HTTPArgument.always_encode">true</boolProp>`);
+        x(7,   `<stringProp name="Argument.name">${xmlEsc(pmvConvert(f.key || ''))}</stringProp>`);
+        x(7,   `<stringProp name="Argument.value">${xmlEsc(pmvConvert(f.value || ''))}</stringProp>`);
+        x(7,   `<stringProp name="Argument.metadata">=</stringProp>`);
+        x(6, `</elementProp>`);
+      });
+    }
+    // Query params
+    (ep.queryParams || []).filter(q => !q.disabled).forEach(q => {
+      x(6, `<elementProp name="${xmlEsc(pmvConvert(q.key || ''))}" elementType="HTTPArgument">`);
+      x(7,   `<boolProp name="HTTPArgument.always_encode">true</boolProp>`);
+      x(7,   `<stringProp name="Argument.name">${xmlEsc(pmvConvert(q.key || ''))}</stringProp>`);
+      x(7,   `<stringProp name="Argument.value">${xmlEsc(pmvConvert(q.value || ''))}</stringProp>`);
+      x(7,   `<stringProp name="Argument.metadata">=</stringProp>`);
+      x(6, `</elementProp>`);
+    });
+
+    x(5,     `</collectionProp>`);
+    x(4,   `</elementProp>`);
+    x(4,   `<stringProp name="HTTPSampler.domain">${xmlEsc(epHost)}</stringProp>`);
+    x(4,   `<stringProp name="HTTPSampler.port">${epPort}</stringProp>`);
+    x(4,   `<stringProp name="HTTPSampler.protocol">${epProto}</stringProp>`);
+    x(4,   `<stringProp name="HTTPSampler.path">${xmlEsc(epPath)}</stringProp>`);
+    x(4,   `<stringProp name="HTTPSampler.method">${ep.method}</stringProp>`);
+    x(4,   `<boolProp name="HTTPSampler.follow_redirects">true</boolProp>`);
+    x(4,   `<boolProp name="HTTPSampler.auto_redirects">false</boolProp>`);
+    x(4,   `<boolProp name="HTTPSampler.use_keepalive">true</boolProp>`);
+    x(4,   `<boolProp name="HTTPSampler.DO_MULTIPART_POST">false</boolProp>`);
+    x(4,   `<boolProp name="HTTPSampler.postBodyRaw">${isRaw}</boolProp>`);
+    x(4,   `<stringProp name="HTTPSampler.connect_timeout">${timeout}</stringProp>`);
+    x(4,   `<stringProp name="HTTPSampler.response_timeout">${timeout * 2}</stringProp>`);
+    x(3, `</HTTPSamplerProxy>`);
+
+    x(3, `<hashTree>`);                                         // L4 open
+
+    // HeaderManager
+    const hdrs = (ep.headers || []).filter(h => !h.disabled && h.key?.trim());
+    const hasCT = hdrs.some(h => h.key.toLowerCase() === 'content-type');
+    if (isRaw && !hasCT) hdrs.push({ key: 'Content-Type', value: 'application/json' });
+    const authHdrs = buildAuth(ep.auth, auth);
+    const allHdrs  = [...hdrs, ...authHdrs];
+    if (allHdrs.length) {
+      x(4, `<HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="HTTP Header Manager" enabled="true">`);
+      x(5,   `<collectionProp name="HeaderManager.headers">`);
+      allHdrs.forEach(h => {
+        x(6, `<elementProp name="" elementType="Header">`);
+        x(7,   `<stringProp name="Header.name">${xmlEsc(pmvConvert(h.key || ''))}</stringProp>`);
+        x(7,   `<stringProp name="Header.value">${xmlEsc(pmvConvert(h.value || ''))}</stringProp>`);
+        x(6, `</elementProp>`);
+      });
+      x(5,   `</collectionProp>`);
+      x(4, `</HeaderManager>`);
+      x(4, `<hashTree/>`);
+    }
+
+    // ResponseAssertion
+    if (oAssert) {
+      x(4, `<ResponseAssertion guiclass="AssertionGui" testclass="ResponseAssertion" testname="HTTP Status Assertion" enabled="true">`);
+      x(5,   `<collectionProp name="Asserion.test_strings">`);
+      x(6,     `<stringProp name="49587">2\\d\\d</stringProp>`);
+      x(5,   `</collectionProp>`);
+      x(5,   `<stringProp name="Assertion.custom_message">Expected 2xx HTTP response</stringProp>`);
+      x(5,   `<stringProp name="Assertion.test_field">Assertion.response_code</stringProp>`);
+      x(5,   `<boolProp name="Assertion.assume_success">false</boolProp>`);
+      x(5,   `<intProp name="Assertion.test_type">1</intProp>`);
+      x(4, `</ResponseAssertion>`);
+      x(4, `<hashTree/>`);
+    }
+
+    // Regex Extractor (first sampler only, if enabled)
+    if (oRegex && idx === 0) {
+      x(4, `<!-- Regex Extractor: update refname/regex/template for your API -->`);
+      x(4, `<RegexExtractor guiclass="RegexExtractorGui" testclass="RegexExtractor" testname="Regex Extractor" enabled="true">`);
+      x(5,   `<stringProp name="RegexExtractor.useHeaders">false</stringProp>`);
+      x(5,   `<stringProp name="RegexExtractor.refname">extracted_id</stringProp>`);
+      x(5,   `<stringProp name="RegexExtractor.regex">"id"\\s*:\\s*"?([^",}]+)"?</stringProp>`);
+      x(5,   `<stringProp name="RegexExtractor.template">$1$</stringProp>`);
+      x(5,   `<stringProp name="RegexExtractor.default">NOT_FOUND</stringProp>`);
+      x(5,   `<stringProp name="RegexExtractor.match_number">1</stringProp>`);
+      x(4, `</RegexExtractor>`);
+      x(4, `<hashTree/>`);
+    }
+
+    x(3, `</hashTree>`);                                        // L4 close
+  }); // end samplers loop
+
+  // ── Result Collectors (siblings of samplers, still inside L3) ──
+  if (oResults) {
+    const sc = `<boolProp name="ResultCollector.error_logging">false</boolProp>
+      <objProp><name>saveConfig</name><value class="SampleSaveConfiguration">
+        <time>true</time><latency>true</latency><timestamp>true</timestamp>
+        <success>true</success><label>true</label><code>true</code><message>true</message>
+        <threadName>true</threadName><dataType>true</dataType><encoding>false</encoding>
+        <assertions>true</assertions><subresults>true</subresults>
+        <responseData>false</responseData><samplerData>false</samplerData><xml>false</xml>
+        <fieldNames>true</fieldNames><responseHeaders>false</responseHeaders>
+        <requestHeaders>false</requestHeaders><responseDataOnError>false</responseDataOnError>
+        <saveAssertionResultsFailureMessage>true</saveAssertionResultsFailureMessage>
+        <bytes>true</bytes><sentBytes>true</sentBytes><url>true</url>
+        <threadCounts>true</threadCounts><idleTime>true</idleTime><connectTime>true</connectTime>
+      </value></objProp>`;
+    x(3, `<ResultCollector guiclass="ViewResultsFullVisualizer" testclass="ResultCollector" testname="View Results Tree" enabled="true">`);
+    x(4, sc);
+    x(4, `<stringProp name="filename"></stringProp>`);
+    x(3, `</ResultCollector>`);
+    x(3, `<hashTree/>`);
+
+    x(3, `<ResultCollector guiclass="SummaryReport" testclass="ResultCollector" testname="Summary Report" enabled="true">`);
+    x(4, sc);
+    x(4, `<stringProp name="filename">results/summary_report.csv</stringProp>`);
+    x(3, `</ResultCollector>`);
+    x(3, `<hashTree/>`);
+  }
+
+  x(2, `</hashTree>`);                                          // L3 close
+  x(1, `</hashTree>`);                                          // L2 close
+  x(0, `</hashTree>`);                                          // L1 close
+  x(0, `</jmeterTestPlan>`);
+
+  return L.join('\n');
+}
+
+// ── Auth helper ────────────────────────────────────────────────────────────────
+function buildAuth(epAuth, mode) {
+  const hdrs = [];
+  const t = (epAuth?.type || '').toLowerCase();
+  const m = (t && t !== 'noauth') ? t : mode;
+  if (m === 'bearer' || t === 'bearer') {
+    const tok = epAuth?.bearer?.[0]?.value || '${auth_token}';
+    hdrs.push({ key: 'Authorization', value: 'Bearer ' + pmvConvert(tok) });
+  } else if (m === 'apikey') {
+    const k = epAuth?.apikey?.find(x => x.key === 'key')?.value   || 'x-api-key';
+    const val = epAuth?.apikey?.find(x => x.key === 'value')?.value || '${api_key}';
+    hdrs.push({ key: pmvConvert(k), value: pmvConvert(val) });
+  } else if (m === 'oauth2' || t === 'oauth2') {
+    const tok = epAuth?.oauth2?.[0]?.value || '${oauth_token}';
+    hdrs.push({ key: 'Authorization', value: 'Bearer ' + pmvConvert(tok) });
+  } else if (m === 'basic' || t === 'basic') {
+    hdrs.push({ key: 'Authorization', value: 'Basic ${basic_credentials}' });
+  }
+  return hdrs;
+}
+
+// ── XML Validator ──────────────────────────────────────────────────────────────
+function validateXML(xml) {
+  const errors = [];
+  const stack  = [];
+  const re = /<(!--[\s\S]*?--|[?!][^>]*|\/?([\w:.-]+)([^>]*?)(\/?))\s*>/g;
+  const lineAt = idx => xml.slice(0, idx).split('\n').length;
+  let m;
+  while ((m = re.exec(xml)) !== null) {
+    const raw = m[0];
+    if (raw.startsWith('<!--') || raw.startsWith('<?') || raw.startsWith('<!')) continue;
+    const isClose    = raw.startsWith('</');
+    const isSelf     = raw.trimEnd().endsWith('/>');
+    const tagName    = m[2];
+    if (!tagName || isSelf) continue;
+    if (isClose) {
+      if (!stack.length) {
+        errors.push({ line: lineAt(m.index), msg: `Stray closing tag </${tagName}>` });
+      } else {
+        const top = stack[stack.length - 1];
+        if (top.name !== tagName) {
+          errors.push({ line: lineAt(m.index), msg: `Expected </${top.name}> (opened line ${top.line}) but found </${tagName}>` });
+          stack.pop();
+        } else {
+          stack.pop();
+        }
+      }
+    } else {
+      stack.push({ name: tagName, line: lineAt(m.index) });
+    }
+  }
+  stack.forEach(u => errors.push({ line: u.line, msg: `Unclosed tag <${u.name}>` }));
+  return errors;
+}
+
+// ── Convert ────────────────────────────────────────────────────────────────────
+async function runConvert() {
+  if (!S.collection) return;
+  setBusy(true);
+  setProgress(15);
+
+  await sleep(30); // allow UI to paint
+
+  try {
+    S.jmx = generateJMX();
+    setProgress(55);
+
+    S.xmlErrors = validateXML(S.jmx);
+
+    renderJMX();
+    renderEndpoints('');
+    renderSummary();
+    renderValidation();
+    renderNotes('');
+
+    setProgress(70);
+
+    // AI Notes if API key present
+    const apiKey = document.getElementById('apiKey').value.trim();
+    if (apiKey && chk('oAI')) {
+      document.getElementById('panel-notes').querySelector('.notes-box').textContent = 'Generating AI notes…';
+      try {
+        await generateAINotes(apiKey);
+      } catch (e) {
+        document.getElementById('notesBox').textContent = 'Could not generate AI notes: ' + e.message;
+      }
+    }
+
+    setProgress(100);
+    setTimeout(() => setProgress(0), 700);
+
+    // Show results
+    document.getElementById('welcome').style.display  = 'none';
+    document.getElementById('results').classList.add('show');
+    switchTab('jmx');
+
+    if (S.xmlErrors.length > 0) {
+      toast(`⚠ ${S.xmlErrors.length} XML error(s) — check Validation tab`, 'err');
+      switchTab('validation');
+    } else {
+      toast(`✓ JMX ready — ${S.endpoints.length} requests converted`, 'ok');
+    }
+
+    document.getElementById('sbLeft').textContent = `${S.endpoints.length} requests · ${S.xmlErrors.length === 0 ? 'XML valid ✓' : S.xmlErrors.length + ' XML errors'}`;
+
+  } catch (err) {
+    toast('Error: ' + err.message, 'err');
+  }
+
+  setBusy(false);
+}
+
+// ── AI Notes ───────────────────────────────────────────────────────────────────
+async function generateAINotes(apiKey) {
+  const colName  = S.collection?.info?.name || 'Collection';
+  const methods  = [...new Set(S.endpoints.map(e => e.method))].join(', ');
+  const authTypes = [...new Set(S.endpoints.filter(e => e.auth?.type && e.auth.type !== 'noauth').map(e => e.auth.type))];
+
+  const prompt = `You are a JMeter performance testing expert. For a Postman collection "${colName}" with ${S.endpoints.length} API requests (methods: ${methods}${authTypes.length ? ', auth: ' + authTypes.join(', ') : ''}), write a concise practical guide covering:
+1. Summary of what was converted
+2. Steps to open and run this JMX in Apache JMeter 5.x
+3. Variables to configure before running (tokens, base URLs, CSV files)
+4. 3 performance testing tips for this API profile
+5. Common pitfalls to watch for
+Plain text only, no markdown, under 300 words.`;
+
+  const resp = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true',
+    },
+    body: JSON.stringify({
+      model: 'claude-sonnet-4-20250514',
+      max_tokens: 600,
+      messages: [{ role: 'user', content: prompt }],
+    }),
+  });
+
+  if (!resp.ok) {
+    const e = await resp.json();
+    throw new Error(e.error?.message || `API error ${resp.status}`);
+  }
+
+  const data = await resp.json();
+  const text = data.content?.[0]?.text || 'No notes returned.';
+  renderNotes(text);
+}
+
+// ── Render functions ───────────────────────────────────────────────────────────
+let wrapped = false;
+function renderJMX() {
+  const lines = S.jmx.split('\n');
+  document.getElementById('lineNums').textContent  = lines.map((_, i) => i + 1).join('\n');
+  document.getElementById('codeContent').innerHTML = lines.map(syntaxLine).join('\n');
+  document.getElementById('codeFname').textContent = S.fname;
+
+  const badge = document.getElementById('xmlBadge');
+  if (S.xmlErrors.length === 0) {
+    badge.textContent  = '✓ XML Valid';
+    badge.className    = 'xml-badge xml-ok';
+  } else {
+    badge.textContent  = `✗ ${S.xmlErrors.length} XML error${S.xmlErrors.length > 1 ? 's' : ''}`;
+    badge.className    = 'xml-badge xml-err';
+  }
+}
+
+function syntaxLine(line) {
+  return line
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/(&lt;!--[\s\S]*?--&gt;)/g, '<span class="xm">$1</span>')
+    .replace(/(&lt;\/?)([\w:.-]+)/g, '<span style="color:#484f58">$1</span><span class="xt">$2</span>')
+    .replace(/([\w:.-]+)=&quot;([^&]*)&quot;/g, '<span class="xa">$1</span>=&quot;<span class="xv">$2</span>&quot;');
+}
+
+function toggleWrap() {
+  wrapped = !wrapped;
+  document.getElementById('codeContent').style.whiteSpace = wrapped ? 'pre-wrap' : 'pre';
+  document.getElementById('wrapBtn').textContent = wrapped ? 'Unwrap' : 'Wrap';
+}
+
+function renderEndpoints(filter) {
+  const lf = filter.toLowerCase();
+  const eps = lf
+    ? S.endpoints.filter(e =>
+        e.rawUrl.toLowerCase().includes(lf) ||
+        e.method.toLowerCase().includes(lf) ||
+        e.name.toLowerCase().includes(lf)   ||
+        e.folder.toLowerCase().includes(lf))
+    : S.endpoints;
+
+  document.getElementById('epCount').textContent = S.endpoints.length;
+  document.getElementById('epList').innerHTML = eps.length
+    ? eps.map(ep => `
+        <div class="ep-row">
+          <span class="method m-${ep.method}">${ep.method}</span>
+          <span class="ep-url" title="${ep.rawUrl}">${ep.rawUrl.length > 65 ? ep.rawUrl.slice(0, 65) + '…' : ep.rawUrl || ep.path}</span>
+          <span class="ep-folder">${ep.folder || ''}</span>
+        </div>`).join('')
+    : '<div style="padding:1rem;color:#484f58;text-align:center">No endpoints match</div>';
+}
+
+function renderSummary() {
+  const eps = S.endpoints;
+  const methods = {};
+  eps.forEach(e => { methods[e.method] = (methods[e.method] || 0) + 1; });
+  const hosts  = [...new Set(eps.map(e => e.host).filter(Boolean))];
+  const auths  = [...new Set(eps.filter(e => e.auth?.type && e.auth.type !== 'noauth').map(e => e.auth.type))];
+  const u      = v('pUsers'), r = v('pRamp'), d = v('pDuration'), th = v('pThink');
+
+  document.getElementById('sumWrap').innerHTML = `
+    <div class="sum-stats">
+      <div class="sum-stat"><div class="sum-stat-val">${eps.length}</div><div class="sum-stat-lbl">Requests</div></div>
+      <div class="sum-stat"><div class="sum-stat-val">${Object.keys(methods).length}</div><div class="sum-stat-lbl">Methods</div></div>
+      <div class="sum-stat"><div class="sum-stat-val">${eps.filter(e=>e.auth?.type&&e.auth.type!=='noauth').length}</div><div class="sum-stat-lbl">With Auth</div></div>
+      <div class="sum-stat"><div class="sum-stat-val">${S.folders}</div><div class="sum-stat-lbl">Folders</div></div>
+    </div>
+    <div class="sum-card">
+      <div class="sum-card-head">Method breakdown</div>
+      <div class="sum-card-body">${Object.entries(methods).map(([m,c]) => `<div class="sum-row"><span class="sum-key">${m}</span><span class="sum-val">${c} request${c>1?'s':''}</span></div>`).join('')}</div>
+    </div>
+    <div class="sum-card">
+      <div class="sum-card-head">Load configuration</div>
+      <div class="sum-card-body">
+        <div class="sum-row"><span class="sum-key">Virtual users</span><span class="sum-val">${u}</span></div>
+        <div class="sum-row"><span class="sum-key">Ramp-up</span><span class="sum-val">${r}s</span></div>
+        <div class="sum-row"><span class="sum-key">Duration</span><span class="sum-val">${d}s</span></div>
+        <div class="sum-row"><span class="sum-key">Think time</span><span class="sum-val">${th}ms</span></div>
+      </div>
+    </div>
+    ${hosts.length ? `<div class="sum-card"><div class="sum-card-head">Hosts detected (${hosts.length})</div><div class="sum-card-body">${hosts.map(h=>`<div class="sum-row"><span class="sum-val" style="color:#79c0ff">${h}</span></div>`).join('')}</div></div>` : ''}
+    ${auths.length ? `<div class="sum-card"><div class="sum-card-head">Auth schemes</div><div class="sum-card-body">${auths.map(a=>`<div class="sum-row"><span class="sum-key">${a}</span><span class="sum-val" style="color:#3fb950">detected</span></div>`).join('')}</div></div>` : ''}
+  `;
+}
+
+function renderValidation() {
+  const jmx = S.jmx;
+  const samplerCount = (jmx.match(/<HTTPSamplerProxy\b/g) || []).length;
+  const checks = [
+    { label: 'XML declaration present',       pass: jmx.startsWith('<?xml'),                                  hint: 'File must start with <?xml …?>'       },
+    { label: 'jmeterTestPlan root element',    pass: jmx.includes('<jmeterTestPlan '),                         hint: 'Root element is required'              },
+    { label: 'TestPlan element',               pass: jmx.includes('<TestPlan '),                               hint: 'TestPlan element is mandatory'         },
+    { label: 'ThreadGroup present',            pass: jmx.includes('<ThreadGroup '),                            hint: 'At least one ThreadGroup is needed'    },
+    { label: 'HTTP Samplers generated',        pass: jmx.includes('<HTTPSamplerProxy '),                       hint: 'Each request needs an HTTPSamplerProxy'},
+    { label: 'Header Managers present',        pass: jmx.includes('<HeaderManager '),                         hint: 'Headers go in HeaderManager elements'  },
+    { label: 'Response Assertions added',      pass: jmx.includes('<ResponseAssertion '),                     hint: 'Enable Assertions in options'          },
+    { label: 'ConstantTimer (think time)',      pass: jmx.includes('<ConstantTimer '),                         hint: 'Enable Think Time in options'          },
+    { label: `Sampler count matches (${S.endpoints.length})`, pass: samplerCount === S.endpoints.length,       hint: `Got ${samplerCount}, expected ${S.endpoints.length}` },
+    { label: 'Closing </jmeterTestPlan>',       pass: jmx.trimEnd().endsWith('</jmeterTestPlan>'),             hint: 'File must end with closing tag'        },
+    { label: 'XML tags balanced',              pass: S.xmlErrors.length === 0,                                hint: S.xmlErrors[0]?.msg || ''               },
+  ];
+  const passed = checks.filter(c => c.pass).length;
+  const pct    = Math.round(passed / checks.length * 100);
+
+  document.getElementById('valWrap').innerHTML = `
+    ${S.xmlErrors.length > 0 ? `
+      <div class="xml-errors">
+        <div class="xml-err-title">⚠ XML Structure Errors — fix before opening in JMeter</div>
+        ${S.xmlErrors.slice(0, 8).map(e => `<div class="xml-err-line">Line ${e.line}: ${e.msg}</div>`).join('')}
+      </div>` : ''}
+    <div class="val-score">
+      <div class="val-pct ${pct === 100 ? 'pass' : 'warn'}">${pct}%</div>
+      <div>
+        <div style="font-size:13px;font-weight:600;color:#f0f6fc">${passed}/${checks.length} checks passed</div>
+        <div style="font-size:11px;color:#484f58">Deep XML structural validation</div>
+      </div>
+      ${S.xmlErrors.length === 0
+        ? `<span style="margin-left:auto;font-size:11px;font-weight:600;padding:3px 10px;border-radius:20px;background:rgba(63,185,80,.1);color:#3fb950;border:1px solid rgba(63,185,80,.2)">✓ Safe to open in JMeter</span>`
+        : `<span style="margin-left:auto;font-size:11px;font-weight:600;padding:3px 10px;border-radius:20px;background:rgba(248,81,73,.1);color:#f85149;border:1px solid rgba(248,81,73,.2)">⚠ Fix errors first</span>`}
+    </div>
+    ${checks.map(c => `
+      <div class="val-row ${c.pass ? 'pass' : 'fail'}">
+        <span style="font-size:13px;flex-shrink:0">${c.pass ? '✅' : '❌'}</span>
+        <div>
+          <div style="color:#8b949e">${c.label}</div>
+          ${!c.pass && c.hint ? `<div class="val-hint">${c.hint}</div>` : ''}
+        </div>
+      </div>`).join('')}
+  `;
+}
+
+function renderNotes(text) {
+  const box = document.getElementById('notesBox');
+  if (!text) {
+    box.innerHTML = `<div class="notes-empty"><div class="notes-empty-icon">🤖</div><div>AI notes will appear here after conversion.<br/>Add an Anthropic API key at the top to enable.</div></div>`;
+  } else {
+    box.textContent = text;
+  }
+}
+
+// ── Download / Copy ────────────────────────────────────────────────────────────
+function doDownload() {
+  if (!S.jmx) return;
+  if (S.xmlErrors.length > 0) {
+    toast('⚠ XML errors detected — check Validation tab first', 'err');
+    switchTab('validation');
+    return;
+  }
+  const blob = new Blob([S.jmx], { type: 'application/xml' });
+  const a    = document.createElement('a');
+  a.href     = URL.createObjectURL(blob);
+  a.download = S.fname;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast('Downloaded ' + S.fname, 'ok');
+}
+
+async function doCopy() {
+  if (!S.jmx) return;
+  try {
+    await navigator.clipboard.writeText(S.jmx);
+    toast('JMX copied to clipboard', 'ok');
+  } catch {
+    toast('Copy failed — select the text manually', 'err');
+  }
+}
+
+function doGuide() {
+  const guide = `JMETER QUICK-START GUIDE
+========================
+
+1. INSTALL JMETER
+   Download: https://jmeter.apache.org/download_jmeter.cgi
+   Requires Java 8+.
+   Run: bin/jmeter.bat (Windows) or bin/jmeter (Mac/Linux)
+
+2. OPEN YOUR JMX FILE
+   File → Open → select your downloaded .jmx file
+
+3. BEFORE RUNNING — UPDATE THESE IN TestPlan > User Defined Variables:
+   • base_url      → your actual API base URL
+   • auth_token    → real Bearer token
+   • api_key       → real API key
+   • oauth_token   → real OAuth token
+   • CHANGE_ME     → any other variables from your collection
+
+4. CSV DATA SET (if enabled — currently disabled by default)
+   • Set filename to your CSV file path
+   • Update variableNames to match your CSV columns
+   • Enable the element (right-click → Enable)
+
+5. RUN THE TEST
+   Run → Start  (Ctrl+R)
+   Watch: View Results Tree & Summary Report
+
+6. TIPS
+   ✓ Test with 1 user first, then scale up
+   ✓ Disable "View Results Tree" during heavy load tests (uses memory)
+   ✓ {{Postman variables}} are auto-converted to \${JMeter variables}
+   ✓ Check Content-Type headers match your request bodies
+   ✓ SSL issues? Options → SSL → select TLS protocol
+
+7. COMMON ERRORS
+   • Connection refused → check base_url and port
+   • 401 Unauthorized  → update auth_token or api_key variable
+   • Can't open JMX    → XML error, run through converter again
+`;
+  const blob = new Blob([guide], { type: 'text/plain' });
+  const a    = document.createElement('a');
+  a.href     = URL.createObjectURL(blob);
+  a.download = 'jmeter_guide.txt';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast('Guide downloaded', 'ok');
+}
+
+function doReset() {
+  S.collection = null; S.endpoints = []; S.folders = 0;
+  S.jmx = ''; S.fname = 'output.jmx'; S.xmlErrors = [];
+  document.getElementById('dropzone').classList.remove('loaded');
+  document.getElementById('dzIcon').textContent = '📂';
+  document.getElementById('dzMain').textContent = 'Drop Postman JSON here';
+  document.getElementById('statsRow').style.display = 'none';
+  document.getElementById('fileInput').value = '';
+  document.getElementById('cvtBtn').disabled = true;
+  document.getElementById('welcome').style.display = '';
+  document.getElementById('results').classList.remove('show');
+  document.getElementById('sbLeft').textContent = 'Ready';
+  toast('Ready for a new collection', 'info');
+}
+
+// ── UI helpers ─────────────────────────────────────────────────────────────────
+function switchTab(id) {
+  document.querySelectorAll('.tab').forEach(t   => t.classList.toggle('active', t.dataset.tab === id));
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + id));
+}
+
+function setBusy(on) {
+  document.getElementById('cvtBtn').disabled   = on;
+  document.getElementById('cvtIcon').className = on ? 'spin' : '';
+  document.getElementById('cvtIcon').textContent = on ? '⟳' : '⚡';
+  document.getElementById('cvtTxt').textContent  = on ? 'Converting…' : 'Convert to JMX';
+}
+
+function setProgress(pct) {
+  const w = document.getElementById('progWrap');
+  if (pct > 0) w.classList.add('show'); else setTimeout(() => w.classList.remove('show'), 500);
+  document.getElementById('progFill').style.width = pct + '%';
+}
+
+// ── Utils ──────────────────────────────────────────────────────────────────────
+function v(id)    { return document.getElementById(id).value; }
+function chk(id)  { return document.getElementById(id).checked; }
+function sleep(ms){ return new Promise(r => setTimeout(r, ms)); }
+
+function xmlEsc(s) {
+  return String(s || '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+}
+
+function pmvConvert(s) {
+  return String(s || '').replace(/\{\{([^}]+)\}\}/g, (_, v) => '${' + v + '}');
+}
+
+function safeName(s) {
+  return String(s || 'collection').replace(/[^a-z0-9_\-]/gi, '_');
+}
+
+function addVar(x, indent, name, value) {
+  x(indent,   `<elementProp name="${xmlEsc(name)}" elementType="Argument">`);
+  x(indent+1, `<stringProp name="Argument.name">${xmlEsc(name)}</stringProp>`);
+  x(indent+1, `<stringProp name="Argument.value">${xmlEsc(value)}</stringProp>`);
+  x(indent+1, `<stringProp name="Argument.metadata">=</stringProp>`);
+  x(indent,   `</elementProp>`);
+}
+
+// ── Toast ──────────────────────────────────────────────────────────────────────
+function toast(msg, type = 'info') {
+  const icons = { ok: '✓', err: '✗', info: 'ℹ' };
+  const stack = document.getElementById('toastStack');
+  const el    = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.innerHTML = `<span>${icons[type] || 'ℹ'}</span><span>${msg}</span>`;
+  stack.appendChild(el);
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('show')));
+  setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 300); }, 3500);
+}
+</script>
+</body>
+</html>
